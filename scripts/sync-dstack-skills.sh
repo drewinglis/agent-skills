@@ -7,6 +7,8 @@ SKILLS=(
   pr-style
   ready-when-green
   shipit
+  wait-for-ci
+  wait-for-flux
 )
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
