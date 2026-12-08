@@ -14,6 +14,11 @@
       "name": "confluence",
       "description": "Confluence skills: pull pages to markdown, create new pages, and update existing pages",
       "source": "./plugins/confluence"
+    },
+    {
+      "name": "ld-work",
+      "description": "Skills for my work at LaunchDarkly: wait for a gonfalon commit to be deployed to an environment",
+      "source": "./plugins/ld-work"
     }
   ]
 }

@@ -1,0 +1,8 @@
+{
+  "name": "ld-work",
+  "description": "Skills for my work at LaunchDarkly: wait for a gonfalon commit to be deployed to an environment",
+  "version": "0.1.0",
+  "author": {
+    "name": "Drew Inglis"
+  }
+}
