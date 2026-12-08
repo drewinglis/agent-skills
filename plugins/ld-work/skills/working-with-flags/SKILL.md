@@ -7,12 +7,15 @@ description: Create or change one of gonfalon's dogfood feature flags on Catamor
 
 Gonfalon's dogfood flags are in project `default` on Catamorphic.
 
-## Use the MCP first
+## MCP or ldcli
 
-Make changes with the LaunchDarkly Catamorphic MCP server: the one with tools
-such as `get-flags`, `toggle-flag` and `create-approval-request`. Use `ldcli`
-only for a step that no MCP tool covers, and follow the ldcli skill when you
-do. Don't use `curl`.
+Use the LaunchDarkly Catamorphic MCP server (the one with tools such as
+`get-flags`, `toggle-flag` and `create-approval-request`) when one MCP call
+makes the whole change. Make each change as a single flag patch: if the MCP
+would need several calls for what one semantic patch does, such as turning a
+flag on and changing its fallthrough, use one `ldcli` patch instead. Also use
+`ldcli` for a step that no MCP tool covers. Follow the ldcli skill whenever
+you use it, and don't use `curl`.
 
 | Step | MCP tool |
 |---|---|
@@ -55,9 +58,9 @@ say so and fall back to `ldcli`.
   off variation, so turning it on doesn't change what it serves. If they
   differ, fix the fallthrough as part of the same change: in a patch or an
   approval request, add `updateFallthroughVariationOrRollout` with the off
-  variation's `variationId` right after `turnFlagOn`. `toggle-flag` takes no
-  other instructions, so when you use it, set the fallthrough with
-  `update-rollout` first.
+  variation's `variationId` right after `turnFlagOn`. `toggle-flag` can't
+  carry the second instruction, so in an environment that allows direct
+  changes, use one `ldcli` patch rather than separate MCP calls.
 
 ## Creating a flag
 

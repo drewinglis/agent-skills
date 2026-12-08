@@ -1,6 +1,6 @@
 ---
 name: ldcli
-description: How to run the LaunchDarkly `ldcli` CLI against Catamorphic, the dogfood instance that holds gonfalon's own feature flags. Read this before running any `ldcli` command. Prefer the LaunchDarkly Catamorphic MCP for every operation it supports, approvals included, and use `ldcli` only for what it doesn't. To change a dogfood flag, start with the working-with-flags skill.
+description: How to run the LaunchDarkly `ldcli` CLI against Catamorphic, the dogfood instance that holds gonfalon's own feature flags. Read this before running any `ldcli` command. Prefer the LaunchDarkly Catamorphic MCP when one MCP call does the whole operation, approvals included. Use `ldcli` for what the MCP doesn't support, and for a flag change that would take several MCP calls but only one `ldcli` patch. To change a dogfood flag, start with the working-with-flags skill.
 ---
 
 # ldcli
@@ -10,11 +10,15 @@ description: How to run the LaunchDarkly `ldcli` CLI against Catamorphic, the do
 ## Prefer the MCP
 
 Use the LaunchDarkly Catamorphic MCP server (the one with tools such as
-`get-flags`, `toggle-flag` and `create-approval-request`) for every operation
-it supports, including reading flags and creating, checking and applying
-approval requests. Use `ldcli` only when no MCP tool covers the operation,
-such as approving or declining an approval request, or when the MCP server
-isn't connected. If you fall back because the server isn't connected, say so.
+`get-flags`, `toggle-flag` and `create-approval-request`) when one MCP call
+does the whole operation, including reading flags and creating, checking and
+applying approval requests. Use `ldcli` when:
+
+- no MCP tool covers the operation, such as approving or declining an
+  approval request;
+- a flag change would take several MCP calls but only one `ldcli` patch.
+  Make each change as a single patch;
+- the MCP server isn't connected. Say so when you fall back for this reason.
 
 ## Every command
 
