@@ -17,7 +17,7 @@
     },
     {
       "name": "ld-work",
-      "description": "Skills for my work at LaunchDarkly: wait for a gonfalon commit to be deployed to an environment, and run ldcli against Catamorphic",
+      "description": "Skills for my work at LaunchDarkly: wait for a gonfalon commit to be deployed to an environment, and change dogfood flags on Catamorphic, and run ldcli there",
       "source": "./plugins/ld-work"
     }
   ]
