@@ -1,9 +1,9 @@
 ---
-name: change-dogfood-flag
+name: working-with-flags
 description: Create or change one of gonfalon's dogfood feature flags on Catamorphic, LaunchDarkly's dogfood instance. Covers creating a flag, turning a flag on or off, changing its rollout, targeting or rules, and approval requests for environments that need one. Use whenever the user asks to create or change a dogfood flag, and for phrases like "create a dogfood flag", "turn the flag on in staging", "flip the dogfood flag", "roll this flag out to production", "enable it in catamorphic", or "open an approval request for this flag".
 ---
 
-# change-dogfood-flag
+# working-with-flags
 
 Gonfalon's dogfood flags are in project `default` on Catamorphic.
 

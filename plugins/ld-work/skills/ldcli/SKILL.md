@@ -1,6 +1,6 @@
 ---
 name: ldcli
-description: How to run the LaunchDarkly `ldcli` CLI against Catamorphic, the dogfood instance that holds gonfalon's own feature flags. Read this before running any `ldcli` command. Prefer the LaunchDarkly Catamorphic MCP for every operation it supports, approvals included, and use `ldcli` only for what it doesn't. To change a dogfood flag, start with the change-dogfood-flag skill.
+description: How to run the LaunchDarkly `ldcli` CLI against Catamorphic, the dogfood instance that holds gonfalon's own feature flags. Read this before running any `ldcli` command. Prefer the LaunchDarkly Catamorphic MCP for every operation it supports, approvals included, and use `ldcli` only for what it doesn't. To change a dogfood flag, start with the working-with-flags skill.
 ---
 
 # ldcli
@@ -45,7 +45,7 @@ takes one patch per environment. `--dry-run=true` validates the patch without
 saving it.
 
 In a patch on a flag that's off, `turnFlagOn` must be the first instruction.
-Before turning a flag on, follow the change-dogfood-flag skill's rules for the
+Before turning a flag on, follow the working-with-flags skill's rules for the
 fallthrough variation.
 
 ```bash
