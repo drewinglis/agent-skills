@@ -49,7 +49,7 @@ say so and fall back to `ldcli`.
 | Environment | Direct change |
 |---|---|
 | `staging` | allowed |
-| `production` | allowed |
+| `production` | needs approval |
 | `managed-federal-stg` | allowed |
 | `catamorphic` | needs approval |
 | `managed-eu-production` | needs approval |
