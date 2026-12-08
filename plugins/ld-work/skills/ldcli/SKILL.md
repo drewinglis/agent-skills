@@ -1,11 +1,20 @@
 ---
 name: ldcli
-description: How to run the LaunchDarkly `ldcli` CLI against Catamorphic, the dogfood instance that holds gonfalon's own feature flags. Read this before running any `ldcli` command. To change a dogfood flag, start with the change-dogfood-flag skill, which prefers the LaunchDarkly Catamorphic MCP and uses `ldcli` only as a fallback.
+description: How to run the LaunchDarkly `ldcli` CLI against Catamorphic, the dogfood instance that holds gonfalon's own feature flags. Read this before running any `ldcli` command. Prefer the LaunchDarkly Catamorphic MCP for every operation it supports, approvals included, and use `ldcli` only for what it doesn't. To change a dogfood flag, start with the change-dogfood-flag skill.
 ---
 
 # ldcli
 
 `ldcli` talks to Catamorphic, not to app.launchdarkly.com.
+
+## Prefer the MCP
+
+Use the LaunchDarkly Catamorphic MCP server (the one with tools such as
+`get-flags`, `toggle-flag` and `create-approval-request`) for every operation
+it supports, including reading flags and creating, checking and applying
+approval requests. Use `ldcli` only when no MCP tool covers the operation,
+such as approving or declining an approval request, or when the MCP server
+isn't connected. If you fall back because the server isn't connected, say so.
 
 ## Every command
 
@@ -42,6 +51,10 @@ ldcli flags update --base-uri https://app.ld.catamorphic.com --project default \
 ```
 
 ## Approval requests
+
+Only reviewing (approving or declining) needs `ldcli`. Create, check and apply
+requests with the MCP's `create-approval-request`, `get-approval-requests` and
+`apply-approval-request`. The commands below are the fallback.
 
 The flag-scoped subcommands of `ldcli approval-requests` take
 `--project --flag --environment` and a `-d` JSON body that matches the REST
