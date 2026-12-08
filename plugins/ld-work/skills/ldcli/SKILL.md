@@ -44,6 +44,10 @@ rejects an `environmentKey` on each instruction with
 takes one patch per environment. `--dry-run=true` validates the patch without
 saving it.
 
+In a patch on a flag that's off, `turnFlagOn` must be the first instruction.
+Before turning a flag on, follow the change-dogfood-flag skill's rules for the
+fallthrough variation.
+
 ```bash
 ldcli flags update --base-uri https://app.ld.catamorphic.com --project default \
   --flag <flag> --semantic-patch --dry-run=true \

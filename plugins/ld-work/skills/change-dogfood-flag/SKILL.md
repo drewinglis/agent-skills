@@ -1,6 +1,6 @@
 ---
 name: change-dogfood-flag
-description: Change one of gonfalon's dogfood feature flags on Catamorphic, LaunchDarkly's dogfood instance. Covers turning a flag on or off, changing its rollout, targeting or rules, and approval requests for environments that need one. Use whenever the user asks to change a dogfood flag, and for phrases like "turn the flag on in staging", "flip the dogfood flag", "roll this flag out to production", "enable it in catamorphic", or "open an approval request for this flag".
+description: Create or change one of gonfalon's dogfood feature flags on Catamorphic, LaunchDarkly's dogfood instance. Covers creating a flag, turning a flag on or off, changing its rollout, targeting or rules, and approval requests for environments that need one. Use whenever the user asks to create or change a dogfood flag, and for phrases like "create a dogfood flag", "turn the flag on in staging", "flip the dogfood flag", "roll this flag out to production", "enable it in catamorphic", or "open an approval request for this flag".
 ---
 
 # change-dogfood-flag
@@ -16,6 +16,7 @@ do. Don't use `curl`.
 
 | Step | MCP tool |
 |---|---|
+| Create a flag | `create-flag` |
 | Read a flag in one environment | `get-flags` with `flagKey` and `env` |
 | Compare a flag across environments | `get-flag-status-across-envs` |
 | Turn a flag on or off | `toggle-flag` |
@@ -43,6 +44,26 @@ say so and fall back to `ldcli`.
    below).
 4. **Read the flag back** and confirm each environment now serves what the
    user asked for.
+
+## Turning a flag on
+
+- **`turnFlagOn` goes first.** In a semantic patch on a flag that's off,
+  including the instructions of an approval request, `turnFlagOn` must be the
+  first instruction in the list.
+- **The fallthrough must match the off variation.** Before turning a flag on,
+  check that its fallthrough (default rule) serves the same variation as its
+  off variation, so turning it on doesn't change what it serves. If they
+  differ, fix the fallthrough as part of the same change: in a patch or an
+  approval request, add `updateFallthroughVariationOrRollout` with the off
+  variation's `variationId` right after `turnFlagOn`. `toggle-flag` takes no
+  other instructions, so when you use it, set the fallthrough with
+  `update-rollout` first.
+
+## Creating a flag
+
+Create the flag with `create-flag`, and set `defaults.onVariation` and
+`defaults.offVariation` to the same variation: the one the code falls back to.
+New environments then serve the same value whether the flag is on or off.
 
 ## Approval-gated environments
 
