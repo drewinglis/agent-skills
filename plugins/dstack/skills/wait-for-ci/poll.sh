@@ -62,13 +62,25 @@ else
   login=$(tea login list --output json | jq -r --arg h "$host" '
     .[] | select((.url | sub("^https?://"; "") | sub("[:/].*"; "")) == $h
                  or .ssh_host == $h) | .name' | head -n1)
-  [ -n "$login" ] || die "no GitHub host or tea login matches '$host'"
-  found=$(tea api --login "$login" "repos/$repo/git/commits/$sha" | jq -r .sha) ||
+  if [ -z "$login" ]; then
+    # tea can also take its server and token from the environment.
+    env_host=${GITEA_INSTANCE_URL:-}
+    env_host=${env_host#*://}
+    env_host=${env_host%%[:/]*}
+    [ "$env_host" = "$host" ] ||
+      die "no GitHub host, tea login or GITEA_INSTANCE_URL matches '$host'"
+    [ -n "${GITEA_TOKEN:-}" ] ||
+      die "no tea login matches '$host' and GITEA_TOKEN isn't set"
+  fi
+  gitea_api() {
+    if [ -n "$login" ]; then tea api --login "$login" "$1"; else tea api "$1"; fi
+  }
+  found=$(gitea_api "repos/$repo/git/commits/$sha" | jq -r .sha) ||
     die "commit lookup on $host failed"
   [ "$found" = "$sha" ] || die "$sha not found on $repo at $host (not pushed?)"
   fetch() {
     local s
-    s=$(tea api --login "$login" "repos/$repo/commits/$sha/status?limit=100") || return 1
+    s=$(gitea_api "repos/$repo/commits/$sha/status?limit=100") || return 1
     jq '
       if (.state | type) != "string" then error("unexpected response: \(tojson)")
       elif ((.statuses // []) | length) != .total_count
