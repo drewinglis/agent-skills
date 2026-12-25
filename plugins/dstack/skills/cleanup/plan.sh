@@ -3,17 +3,21 @@
 # anything. Prints the plan for the user and writes a JSON plan file that
 # apply.sh executes once the user approves.
 #
-# Usage: plan.sh [--also-branch <name>]... [<branch-or-worktree>]
+# Usage: plan.sh [--also-branch <name>]... [--session <id>] [<branch-or-worktree>]
 #
 #   <branch-or-worktree>  a branch name, a worktree directory basename, or an
 #                         absolute worktree path. Without it, the worktree
-#                         containing the CWD is the primary target and the
-#                         session's sub-agent, same-repo and other-repo
-#                         worktrees are swept too. From the parent repo with
-#                         no arg, only the sweeps run.
+#                         containing the CWD is the primary target, and the
+#                         session's sub-agent worktrees and the worktrees
+#                         recorded by the new-worktree skill, in any repo, are
+#                         swept too. From the parent repo with no arg, only the
+#                         sweeps run.
 #   --also-branch <name>  a branch the caller knows belongs to this session
 #                         (e.g. a rename the recycled reflog lost). It goes
 #                         through the same safety filters as the rest.
+#   --session <id>        the current session; defaults to
+#                         $CLAUDE_CODE_SESSION_ID. Recorded worktrees of any
+#                         other session are only swept if their PR has merged.
 #
 # Exit codes: 0 plan written, 1 no target could be resolved,
 #             2 the primary worktree has uncommitted changes.
@@ -27,12 +31,15 @@ fi
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PREFIX=drewinglis
+REGISTRY=${XDG_STATE_HOME:-$HOME/.local/state}/agent-worktrees
 
 ARG=""
 ALSO=()
+SESSION=${CLAUDE_CODE_SESSION_ID:-}
 while (( $# )); do
   case $1 in
     --also-branch) ALSO+=("$2"); shift 2 ;;
+    --session) SESSION=$2; shift 2 ;;
     -*) echo "unknown option: $1" >&2; exit 1 ;;
     *) ARG=$1; shift ;;
   esac
@@ -191,11 +198,13 @@ skip() {  # $1 kind, $2 wt, $3 reason
 # Emits one target as a JSON object, or records it as skipped (dirty, or a
 # locked sweep target). A detached-HEAD worktree is removed without deleting
 # any branch, since there is no current branch to trace a rename chain from;
-# a detached session worktree is skipped unless a remote-tracking ref
-# contains its HEAD.
-# $1 kind, $2 wt, $3 branch, $4 parent, $5 locked, $6.. creation candidates.
+# a detached recorded worktree is skipped unless a remote-tracking ref
+# contains its HEAD. A worktree another session made is skipped unless its PR
+# has merged, since that session may still be using it.
+# $1 kind, $2 wt, $3 branch, $4 parent, $5 locked, $6 owner ("" when it is this
+# session's), $7.. creation candidates.
 build_target() {
-  local kind=$1 wt=$2 br=$3 parent=$4 locked=$5; shift 5
+  local kind=$1 wt=$2 br=$3 parent=$4 locked=$5 owner=$6; shift 6
   local dirty
   dirty=$(git -C "$wt" status --porcelain 2>/dev/null)
   if [[ -n $dirty ]]; then
@@ -209,7 +218,7 @@ build_target() {
     skip "$kind" "$wt" "locked"
     return
   fi
-  if [[ $kind == session && -z $br && -z $(git -C "$wt" branch -r --contains HEAD 2>/dev/null) ]]; then
+  if [[ $kind == recorded && -z $br && -z $(git -C "$wt" branch -r --contains HEAD 2>/dev/null) ]]; then
     local unpushed
     unpushed=$(git -C "$wt" log --format='%h %s' HEAD --not --remotes 2>/dev/null)
     skip "$kind" "$wt" "detached HEAD with $(printf '%s\n' "$unpushed" | grep -c .) unpushed commit(s): $(printf '%s\n' "$unpushed" | head -3 | paste -sd ';' - | sed 's/;/; /g')"
@@ -225,14 +234,18 @@ build_target() {
     branches=$(collect_branches "$wt" "$br" "$parent" "$keep" "$@" \
       | jq -Rn '[inputs | split("\t") | {name: .[0], reason: .[1]}]')
   fi
+  if [[ -n $owner && $(jq -r '.state // ""' <<< "$PR_JSON") != MERGED ]]; then
+    skip "$kind" "$wt" "made by $owner, and no merged PR found ($(jq -r '.state // empty' <<< "$PR_JSON")$PR_NOTE)"
+    return
+  fi
   if [[ $kind == agent ]]; then ADDITIONS=null; SETTINGS_NOTE=""
   else settings_additions "$wt" "$parent"; fi
   [[ -e $wt/WORKSPACE || -e $wt/WORKSPACE.bazel || -e $wt/MODULE.bazel ]] && bazel=true
-  TARGETS+=("$(jq -nc --arg kind "$kind" --arg wt "$wt" --arg branch "$br" --arg parent "$parent" \
+  TARGETS+=("$(jq -nc --arg kind "$kind" --arg wt "$wt" --arg branch "$br" --arg parent "$parent" --arg owner "$owner" \
     --argjson keep "$([[ $keep == 1 ]] && echo true || echo false)" \
     --argjson branches "$branches" --argjson pr "$PR_JSON" --arg pr_note "$PR_NOTE" \
     --argjson bazel "$bazel" --argjson settings "$ADDITIONS" --arg settings_note "$SETTINGS_NOTE" \
-    '{kind: $kind, wt: $wt, branch: $branch, parent: $parent, keep: $keep, branches: $branches,
+    '{kind: $kind, wt: $wt, branch: $branch, parent: $parent, owner: $owner, keep: $keep, branches: $branches,
       pr: $pr, pr_note: $pr_note, bazel: $bazel, settings_additions: $settings,
       settings_note: $settings_note}')")
 }
@@ -266,59 +279,49 @@ else
 fi
 
 if [[ -n $WT ]]; then
-  build_target primary "$WT" "$BR" "$PARENT" "$LOCKED" "$PREFIX/$(basename "$WT")"
+  build_target primary "$WT" "$BR" "$PARENT" "$LOCKED" "" "$PREFIX/$(basename "$WT")"
 fi
 
 # --- Sweeps (no-arg form only) ----------------------------------------------
 if [[ -z $ARG ]]; then
-  SESSION=${CLAUDE_CODE_SESSION_ID:-}
-  if [[ -z $SESSION ]]; then
-    NOTES+=("Sub-agent, same-repo and other-repo sweeps skipped: CLAUDE_CODE_SESSION_ID is not set.")
+  if [[ -z ${CLAUDE_CODE_SESSION_ID:-} ]]; then
+    NOTES+=("Sub-agent sweep skipped: CLAUDE_CODE_SESSION_ID is not set.")
   else
     PROJ_DIR=$HOME/.claude/projects/$(printf '%s' "$TOP" | sed 's/[^A-Za-z0-9]/-/g')
-    SUBAGENTS=$PROJ_DIR/$SESSION/subagents
-    TRANSCRIPT=$PROJ_DIR/$SESSION.jsonl
-
+    SUBAGENTS=$PROJ_DIR/$CLAUDE_CODE_SESSION_ID/subagents
     if [[ -d $SUBAGENTS ]]; then
       while IFS=$'\t' read -r path l b; do
         [[ $path == "$PARENT"/.claude/worktrees/agent-* && $path != "$WT" ]] || continue
         id=$(basename "$path")
         [[ -f $SUBAGENTS/$id.jsonl ]] || continue
-        build_target agent "$path" "$b" "$PARENT" "$l" "worktree-$id" "$PREFIX/$id"
+        build_target agent "$path" "$b" "$PARENT" "$l" "" "worktree-$id" "$PREFIX/$id"
       done <<< "$RECORDS"
     else
       NOTES+=("Sub-agent sweep: this session has no subagents directory ($SUBAGENTS); nothing to sweep.")
     fi
+  fi
 
-    if [[ -f $TRANSCRIPT ]]; then
-      if ! PARSED=$(python3 -I "$SCRIPT_DIR/transcript-worktrees.py" --cwd "$TOP" "$TRANSCRIPT" "$SUBAGENTS"/*.jsonl 2>&1); then
-        NOTES+=("Same-repo and other-repo sweeps skipped: transcript parser failed — ${PARSED##*$'\n'}")
-        PARSED=""
-      fi
-      seen=()
-      while IFS=$'\t' read -r repo path b; do
-        [[ -n $repo && -n $path ]] || continue
-        px=$(repo_parent "$repo") || continue
-        kind=other-repo
-        if [[ $px == "$PARENT" ]]; then
-          [[ $path != "$WT" && $(basename "$path") != agent-* ]] || continue
-          kind=session
-        fi
-        [[ " ${seen[*]:-} " == *" $path "* ]] && continue
-        seen+=("$path")
-        while IFS=$'\t' read -r rpath rl rb; do
-          [[ $rpath == "$path" && $rpath != "$px" ]] || continue
-          build_target "$kind" "$rpath" "$rb" "$px" "$rl" ${b:+"$b"}
-        done < <(worktree_records "$px")
-      done <<< "$PARSED"
-    else
-      NOTES+=("Same-repo and other-repo sweeps skipped: transcript not found at $TRANSCRIPT.")
-    fi
+  if [[ ! -f $REGISTRY ]]; then
+    NOTES+=("Recorded worktrees: none ($REGISTRY does not exist).")
+  else
+    [[ -n $SESSION ]] || NOTES+=("The current session is unknown, so recorded worktrees are only swept if their PR has merged. Pass --session <id> to include this session's others.")
+    while IFS=$'\t' read -r session path; do
+      [[ $path != "$WT" && -d $path ]] || continue
+      px=$(repo_parent "$path") || continue
+      if [[ -n $SESSION && $session == "$SESSION" ]]; then owner=""
+      elif [[ $session == - ]]; then owner="an unknown session"
+      else owner="session $session"; fi
+      while IFS=$'\t' read -r rpath rl rb; do
+        [[ $rpath == "$path" && $rpath != "$px" ]] || continue
+        build_target recorded "$rpath" "$rb" "$px" "$rl" "$owner" "$PREFIX/$(basename "$path")"
+      done < <(worktree_records "$px")
+    done < <(awk -F'\t' '{ last[$2] = $0; if (!($2 in at)) { at[$2] = ++n; path[n] = $2 } }
+                         END { for (i = 1; i <= n; i++) print last[path[i]] }' "$REGISTRY")
   fi
 fi
 
 if (( ${#TARGETS[@]} == 0 && ${#SKIPPED[@]} == 0 )); then
-  abort 1 "No worktree specified, the current directory is the parent repo, and there are no sub-agent, same-repo or other-repo worktrees to sweep. Pass /cleanup <branch-or-worktree-name> to target a specific worktree."
+  abort 1 "No worktree specified, the current directory is the parent repo, and there are no sub-agent or recorded worktrees to sweep. Pass /cleanup <branch-or-worktree-name> to target a specific worktree."
 fi
 
 # --- Write the plan and render it -------------------------------------------
@@ -345,7 +348,7 @@ jq -r --arg plan "$PLAN_FILE" --arg script_dir "$SCRIPT_DIR" '
     [.targets[] | select(.kind == kind)] as $t | [.skipped[] | select(.kind == kind)] as $s |
     "  \(title): \($t | length)",
     ($t[] | "    - \(.wt)  \(branch_label)  (\(.branches | length) branch(es))  PR \(pr_line)",
-            (select(kind == "other-repo") | "      repo \(.parent)"),
+            (select(kind == "recorded") | "      made by \(if .owner == "" then "this session" else .owner end)"),
             (select(kind != "agent") | settings_lines("      settings +"))),
     ($s[] | "    skipped: \(.wt) — \(.reason)");
   ([.targets[] | select(.kind == "primary")][0]) as $p |
@@ -361,7 +364,7 @@ jq -r --arg plan "$PLAN_FILE" --arg script_dir "$SCRIPT_DIR" '
     "", "  Bazel clean: \(if $p.bazel then "yes — bazel clean --expunge and bazel shutdown will run in the worktree" else "n/a" end)"
    else "  Primary target: none (invoked from the parent repo — sweep only)" end),
   (if .arg == "" then "", sweep("agent"; "Sub-agent worktrees to sweep"), "",
-    sweep("session"; "Session worktrees in this repo"), "", sweep("other-repo"; "Other-repo worktrees to sweep") else empty end),
+    sweep("recorded"; "Recorded worktrees to sweep, in any repo") else empty end),
   (.notes[] | "", "  Note: \(.)"),
   ([.targets[] | select(((.pr_note | startswith("n/a")) | not) and (.pr.state // "") != "MERGED")] | if length > 0 then
     "", "⚠️  PR is not MERGED for: \(map(.wt | split("/") | last) | join(", ")). Cleanup deletes the local worktree and branches — the remote branch and PR remain. Continue only if you do not need a local checkout to keep iterating."

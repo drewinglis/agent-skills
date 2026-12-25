@@ -7,7 +7,7 @@
   "plugins": [
     {
       "name": "dstack",
-      "description": "Core development workflow skills: shipit, cleanup, pr-style, ready-when-green, wait-for-ci, and wait-for-flux",
+      "description": "Core development workflow skills: new-worktree, shipit, cleanup, pr-style, ready-when-green, wait-for-ci, and wait-for-flux",
       "source": "./plugins/dstack"
     },
     {

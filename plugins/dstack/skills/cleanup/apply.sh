@@ -8,7 +8,7 @@
 #   --exclude <worktree>  skip a listed target (absolute path or basename);
 #                         repeatable
 #
-# Sweep targets go first, since a session worktree can sit inside the primary
+# Sweep targets go first, since a recorded worktree can sit inside the primary
 # one, and a worktree that still contains another is never removed. For each
 # target: bazel clean and shutdown (if the worktree uses Bazel), git worktree
 # remove (never --force), prune, then force-delete its branches. A target
@@ -55,7 +55,7 @@ merge_settings() {  # $1 parent, $2 additions JSON → "applied" or "failed: ...
   printf '%s\n' "$out" > "$file" && echo applied || echo "failed: could not write $file"
 }
 
-SWEPT_AGENT=(); SWEPT_SESSION=(); SWEPT_OTHER=()
+SWEPT_AGENT=(); SWEPT_RECORDED=()
 while IFS= read -r t; do
   kind=$(jq -r .kind <<< "$t"); wt=$(jq -r .wt <<< "$t"); br=$(jq -r .branch <<< "$t")
   parent=$(jq -r .parent <<< "$t"); keep=$(jq -r .keep <<< "$t"); bazel=$(jq -r .bazel <<< "$t")
@@ -105,8 +105,7 @@ while IFS= read -r t; do
 
   case $kind in
     agent) SWEPT_AGENT+=("$label") ;;
-    session) SWEPT_SESSION+=("$label") ;;
-    other-repo) SWEPT_OTHER+=("$wt") ;;
+    recorded) SWEPT_RECORDED+=("$wt") ;;
   esac
 done < <(jq -c '.targets | sort_by(.kind == "primary")[]' "$PLAN")
 
@@ -114,8 +113,7 @@ echo "Cleanup complete:"
 printf '  %s\n' "${REPORT[@]}"
 if jq -e '.arg == ""' "$PLAN" >/dev/null; then
   echo "  ✓ Sub-agent worktrees swept: ${#SWEPT_AGENT[@]}${SWEPT_AGENT[*]:+ — ${SWEPT_AGENT[*]}}"
-  echo "  ✓ Session worktrees swept: ${#SWEPT_SESSION[@]}${SWEPT_SESSION[*]:+ — ${SWEPT_SESSION[*]}}"
-  echo "  ✓ Other-repo worktrees swept: ${#SWEPT_OTHER[@]}${SWEPT_OTHER[*]:+ — ${SWEPT_OTHER[*]}}"
+  echo "  ✓ Recorded worktrees swept: ${#SWEPT_RECORDED[@]}${SWEPT_RECORDED[*]:+ — ${SWEPT_RECORDED[*]}}"
 fi
 jq -r '.skipped[] | "  – Skipped: \(.wt) — \(.reason)"' "$PLAN"
 exit $FAILED
