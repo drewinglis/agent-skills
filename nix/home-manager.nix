@@ -2,19 +2,16 @@
 # follow the Agent Skills layout (Pi among them) find them:
 #
 #   programs.agentSkills.plugins = [ "dstack" ];
-self:
+skillsByPlugin:
 { config, lib, pkgs, ... }:
 let
   cfg = config.programs.agentSkills;
-  dirs = path: lib.attrNames (lib.filterAttrs (_: type: type == "directory") (builtins.readDir path));
-  skillsOf = plugin:
-    map (name: { inherit name; path = "${self}/plugins/${plugin}/skills/${name}"; })
-      (dirs "${self}/plugins/${plugin}/skills");
+  skillsOf = plugin: lib.mapAttrsToList (name: path: { inherit name path; }) skillsByPlugin.${plugin};
   skills = lib.concatMap skillsOf cfg.plugins;
 in
 {
   options.programs.agentSkills.plugins = lib.mkOption {
-    type = lib.types.listOf (lib.types.enum (dirs "${self}/plugins"));
+    type = lib.types.listOf (lib.types.enum (lib.attrNames skillsByPlugin));
     default = [ ];
     description = "Plugins whose skills to link into ~/.agents/skills.";
   };

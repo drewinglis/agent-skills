@@ -12,8 +12,13 @@
     },
     {
       "name": "ld-work",
-      "description": "Skills for my work at LaunchDarkly: wait for a gonfalon commit to be deployed to an environment",
+      "description": "Skills for my work at LaunchDarkly: wait for a gonfalon commit to be deployed to an environment, poll approval requests, and write weekly project summaries and Release Guardian service health entries",
       "source": "./plugins/ld-work"
+    },
+    {
+      "name": "personal",
+      "description": "Skills that act in my voice: drew-code-review",
+      "source": "./plugins/personal"
     }
   ]
 }
