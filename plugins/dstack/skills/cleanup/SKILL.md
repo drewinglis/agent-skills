@@ -45,8 +45,10 @@ commands.
    <base-directory>/plan.sh [--session <id>] [<branch-or-worktree>]
    ```
 
-   Outside Claude Code, pass your session's id with `--session` if you
-   know it, so the plan can tell which worktrees are yours.
+   Without a `<branch-or-worktree>`, the plan needs your session's id to
+   tell which worktrees are yours. Claude Code sets it for you; anywhere
+   else, pass `--session`. Never make one up; if you don't know yours,
+   ask.
 
    It prints the plan and the exact `apply.sh` command, and writes a
    plan JSON file. Exit 1 means no target could be resolved and exit 2

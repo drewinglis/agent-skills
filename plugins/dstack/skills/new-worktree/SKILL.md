@@ -14,14 +14,15 @@ Never run `git worktree add` yourself, not even in a loop over several repos.
 Run `new-worktree.sh`, a sibling of this file:
 
 ```bash
-<skill-dir>/new-worktree.sh [-s <session-id>] <slug> <repo>...
+<skill-dir>/new-worktree.sh -s <session-id> <slug> <repo>...
 ```
 
 - `<slug>` names the change, e.g. `fix-login`. The branch is
   `drewinglis/<slug>` and the worktree is `<repo>/.claude/worktrees/<slug>`.
 - For a change that spans repos, pass them all in one call.
-- Outside Claude Code, pass your session's id with `-s` if you know it. Without
-  it, `cleanup` can't tell that the worktree is yours.
+- `<session-id>` is your session's id, which `cleanup` uses to tell whose
+  worktree it is. Leave `-s` out in Claude Code, which sets it for you. Anywhere
+  else it is required. Never make one up; if you don't know yours, ask.
 
 It fetches each repo, bases the branch on the remote's default branch, and
 prints the path of each worktree. If it fails, it says why; fix that and run it

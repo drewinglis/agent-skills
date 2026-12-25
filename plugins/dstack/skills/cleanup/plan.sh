@@ -15,9 +15,10 @@
 #   --also-branch <name>  a branch the caller knows belongs to this session
 #                         (e.g. a rename the recycled reflog lost). It goes
 #                         through the same safety filters as the rest.
-#   --session <id>        the current session; defaults to
-#                         $CLAUDE_CODE_SESSION_ID. Recorded worktrees of any
-#                         other session are only swept if their PR has merged.
+#   --session <id>        the current session, required without a
+#                         <branch-or-worktree> unless $CLAUDE_CODE_SESSION_ID
+#                         is set. Recorded worktrees of any other session are
+#                         only swept if their PR has merged.
 #
 # Exit codes: 0 plan written, 1 no target could be resolved,
 #             2 the primary worktree has uncommitted changes.
@@ -46,6 +47,8 @@ while (( $# )); do
 done
 
 abort() { local code=$1; shift; printf '%s\n' "$@" >&2; exit "$code"; }
+
+[[ -n $ARG || -n $SESSION ]] || abort 1 "No session id. Pass --session <id>, or name one worktree to clean up."
 
 # Lines of "path<TAB>locked<TAB>branch" for every worktree of the repo at $1.
 # Branch is last because it is empty for a detached HEAD and `read` would
@@ -304,13 +307,10 @@ if [[ -z $ARG ]]; then
   if [[ ! -f $REGISTRY ]]; then
     NOTES+=("Recorded worktrees: none ($REGISTRY does not exist).")
   else
-    [[ -n $SESSION ]] || NOTES+=("The current session is unknown, so recorded worktrees are only swept if their PR has merged. Pass --session <id> to include this session's others.")
     while IFS=$'\t' read -r session path; do
       [[ $path != "$WT" && -d $path ]] || continue
       px=$(repo_parent "$path") || continue
-      if [[ -n $SESSION && $session == "$SESSION" ]]; then owner=""
-      elif [[ $session == - ]]; then owner="an unknown session"
-      else owner="session $session"; fi
+      owner=""; [[ $session == "$SESSION" ]] || owner="session $session"
       while IFS=$'\t' read -r rpath rl rb; do
         [[ $rpath == "$path" && $rpath != "$px" ]] || continue
         build_target recorded "$rpath" "$rb" "$px" "$rl" "$owner" "$PREFIX/$(basename "$path")"
