@@ -3,8 +3,8 @@ name: cleanup
 description: >-
   After a PR is merged, clean up the local worktree and every branch
   tied to the session (including auto-generated branches the rename
-  hook orphaned), plus any worktrees the session created in other
-  repos, and propose merging worktree-local
+  hook orphaned), plus the worktrees recorded by the new-worktree skill
+  in any repo, and propose merging worktree-local
   .claude/settings.local.json changes back to the parent repo.
 ---
 
@@ -13,8 +13,8 @@ description: >-
 Tear down everything that was set up for a now-merged PR: the git
 worktree, every local branch tied to the session (the current branch
 plus any auto-generated branches the `rename-auto-branch` hook
-orphaned), sub-agent and other-repo worktrees the session created,
-and worktree-local `.claude/settings.local.json` additions.
+orphaned), sub-agent worktrees, worktrees recorded by the `new-worktree`
+skill, and worktree-local `.claude/settings.local.json` additions.
 
 All resolution and teardown logic lives in two scripts next to this
 file. Run them; do not reimplement their steps with ad-hoc git
@@ -27,10 +27,10 @@ commands.
 ```
 
 - **No arg** → the worktree containing the CWD is the primary target,
-  and the session's sub-agent worktrees (`.claude/worktrees/agent-*`),
-  other worktrees the session created in this repo, and other-repo
-  worktrees (see "Working in other repos" in `~/.claude/CLAUDE.md`) are
-  swept too. From the parent repo it runs sweep-only.
+  and the session's sub-agent worktrees (`.claude/worktrees/agent-*`)
+  and the worktrees recorded by `new-worktree`, in any repo, are swept
+  too. Another session's recorded worktree is only swept if its PR has
+  merged. From the parent repo it runs sweep-only.
 - **With arg** → a branch name (`drewinglis/focused-raman-2b7522`), a
   worktree basename (`focused-raman-2b7522`), or an absolute worktree
   path (works from any repo). Use this from a parent-repo session so
@@ -42,8 +42,13 @@ commands.
 1. **Plan** (read-only). Run, with the Bash tool:
 
    ```
-   <base-directory>/plan.sh [<branch-or-worktree>]
+   <base-directory>/plan.sh [--session <id>] [<branch-or-worktree>]
    ```
+
+   Without a `<branch-or-worktree>`, the plan needs your session's id to
+   tell which worktrees are yours. Claude Code sets it for you; anywhere
+   else, pass `--session`. Never make one up; if you don't know yours,
+   ask.
 
    It prints the plan and the exact `apply.sh` command, and writes a
    plan JSON file. Exit 1 means no target could be resolved and exit 2
@@ -57,13 +62,15 @@ commands.
 2. **Approve.** Show the plan output to the user unchanged, including
    any ⚠️ PR-state warning. Ask one question that covers everything:
    proceed, and, when the plan lists settings additions, whether to
-   merge them into the parent too. Invite them to name sweep targets
-   to exclude. Wait for an explicit yes; on anything else, stop
-   without side effects.
+   merge them into the parent too. Point out any worktrees other
+   sessions made, and invite the user to name sweep targets to exclude.
+   Wait for an explicit yes; on anything else, stop without side
+   effects.
 
 3. **Apply.** Run the `Apply with:` command the plan printed, adding
    `--merge-settings` only if the user approved the settings merge and
-   `--exclude <worktree>` for each target they excluded. Keep the
+   `--exclude <worktree>` for each target they excluded, by full path
+   since worktrees in different repos can share a name. Keep the
    leading `cd <parent>`: in the no-arg form the shell is inside the
    worktree being removed.
 
@@ -74,26 +81,26 @@ commands.
 
 ## What the scripts do
 
-`plan.sh` resolves the parent repo and target worktree from
-`git worktree list --porcelain`, keeps (rather than removes) a locked
-primary worktree, fetches the branch's current PR state with `gh`
-(GitHub origins) or `tea` (any other host), builds the branch set
-from the current branch plus the rename chain in the worktree's HEAD
-reflog plus the creation branch when the reflog confirms it or is
-empty, keeps only branches that exist and are not checked out by
-another worktree, computes an additions-only diff of the worktree's
-`.claude/settings.local.json` over the parent's (primary and other-repo
-targets only; sub-agent settings are never merged), and detects Bazel
-marker files. Sweeps use the session's transcript directory
-(`~/.claude/projects/<encoded-cwd>/$CLAUDE_CODE_SESSION_ID`) as the
-ownership record. Same-repo and other-repo candidates come from the
-`git worktree add` commands in the transcripts (`transcript-worktrees.py`)
-and must match a registered worktree, so failed commands drop out;
-same-repo candidates exclude the primary target, the main checkout and
-`agent-*` worktrees. Dirty or locked sweep targets are skipped and
-reported, as is a detached session worktree whose HEAD no
-remote-tracking ref contains. A branch with no PR is labelled with its
-commits not on any remote, or "no commits, never pushed".
+`plan.sh` resolves the parent repo and target worktree from `git
+worktree list --porcelain`, keeps (rather than removes) a locked primary
+worktree, fetches the branch's current PR state with `gh` (GitHub
+origins) or `tea` (any other host), builds the branch set from the
+current branch plus the rename chain in the worktree's HEAD reflog plus
+the creation branch when the reflog confirms it or is empty, keeps only
+branches that exist and are not checked out by another worktree,
+computes an additions-only diff of the worktree's
+`.claude/settings.local.json` over the parent's (not for sub-agent
+worktrees), and detects Bazel marker files. The sub-agent sweep needs
+the Claude Code session's `subagents` directory as the ownership record,
+so it is skipped in other agents. The recorded sweep reads the list
+`new-worktree` keeps in
+`${XDG_STATE_HOME:-~/.local/state}/agent-worktrees` and ignores entries
+that no longer match a registered worktree. A worktree created any other
+way isn't swept; pass it as the argument instead. Dirty or locked sweep
+targets are skipped and reported, as is a detached recorded worktree
+whose HEAD no remote-tracking ref contains. A branch with no PR is
+labelled with its commits not on any remote, or "no commits, never
+pushed".
 
 `apply.sh` handles sweep targets before the primary one, refuses to
 remove a worktree that still contains another registered worktree, and
