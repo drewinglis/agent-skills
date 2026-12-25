@@ -1,4 +1,0 @@
-[submodule "vendor/drewinglis/.dotfiles"]
-	path = vendor/drewinglis/.dotfiles
-	url = https://github.com/drewinglis/.dotfiles.git
-	branch = main
