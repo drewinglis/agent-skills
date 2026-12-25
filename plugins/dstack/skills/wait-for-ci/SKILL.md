@@ -51,6 +51,8 @@ show the failing or pending checks; don't summarize them away.
   doesn't read as a failure.
 - **Any other host** goes through the `tea` login whose URL host or SSH host
   matches the remote, so a separate SSH host still finds the right login.
+  Without one, it uses `GITEA_TOKEN` if `GITEA_INSTANCE_URL` is on the
+  remote's host; export the token before running the script.
   It reads the combined `/status`, which already collapses each context
   to its latest state, so older pending entries don't count.
 
