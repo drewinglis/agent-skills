@@ -313,7 +313,7 @@ if [[ -z $ARG ]]; then
       owner=""; [[ $session == "$SESSION" ]] || owner="session $session"
       while IFS=$'\t' read -r rpath rl rb; do
         [[ $rpath == "$path" && $rpath != "$px" ]] || continue
-        build_target recorded "$rpath" "$rb" "$px" "$rl" "$owner" "$PREFIX/$(basename "$path")"
+        build_target recorded "$rpath" "$rb" "$px" "$rl" "$owner"
       done < <(worktree_records "$px")
     done < <(awk -F'\t' '{ last[$2] = $0; if (!($2 in at)) { at[$2] = ++n; path[n] = $2 } }
                          END { for (i = 1; i <= n; i++) print last[path[i]] }' "$REGISTRY")
