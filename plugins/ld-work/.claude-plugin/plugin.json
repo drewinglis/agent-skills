@@ -1,6 +1,6 @@
 {
   "name": "ld-work",
-  "description": "Skills for my work at LaunchDarkly: wait for a gonfalon commit to be deployed to an environment, poll approval requests, and write weekly project summaries and Release Guardian service health entries",
+  "description": "Skills for my work at LaunchDarkly: wait for a gonfalon commit to be deployed to an environment, poll approval requests, write weekly project summaries and Release Guardian service health entries, change dogfood flags on Catamorphic, and run ldcli there",
   "author": {
     "name": "Drew Inglis"
   }
