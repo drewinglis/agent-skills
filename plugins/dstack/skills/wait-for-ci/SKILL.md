@@ -1,17 +1,44 @@
 ---
 name: wait-for-ci
-description: Wait for CI on a pushed commit to finish, on either a GitHub or a Gitea remote, using a tested poll script instead of a hand-written loop. Use whenever you need to wait for checks, workflows, Gitea Actions, or post-merge statuses such as deploys to complete — after pushing a branch, before merging, or on a merge commit on main — and for phrases like "wait for CI", "poll until green", "let me know when the checks finish", or "watch the apply".
+description: Wait for CI on a pushed commit to finish, on either a GitHub or a Gitea remote, using a pull request subscription where the harness has one, and otherwise a tested poll script instead of a hand-written loop. Use whenever you need to wait for checks, workflows, Gitea Actions, or post-merge statuses such as deploys to complete — after pushing a branch, before merging, or on a merge commit on main — and for phrases like "wait for CI", "poll until green", "let me know when the checks finish", or "watch the apply".
 ---
 
 # wait-for-ci
 
-Don't write your own poll loop. Run `poll.sh`, a sibling of this file. It
-works out the forge from the git remote, confirms the commit is on the remote,
-and polls the commit's statuses (plus check-runs on GitHub) until everything
-finishes. It exits loudly on API errors and when no checks ever show up, so a
-broken check can't look like "still pending".
+Don't write your own poll loop. For the head commit of an open pull request,
+subscribe to it if you can. Otherwise, run `poll.sh`.
 
-## Usage
+## Subscribe to an open pull request
+
+In Pi Roam, the `pi-roam-pr-events` plugin wakes you when CI finishes. Use it if
+you have the `drewinglis__pr_events__tools` tools:
+
+```js
+await tools.drewinglis__pr_events__tools__subscribe({ url: "<the PR's URL>" })
+```
+
+Its answer says how CI stands now, and only later changes wake you:
+
+- `head` isn't the commit you pushed: the forge hasn't caught up, so ignore the
+  checks and end the turn. Your commit's result will wake you.
+- Checks are pending, or there are none yet: end the turn. If the repo has no CI,
+  nothing will wake you, so don't promise a result.
+- All checks have finished: that is the result, so report it now.
+- `checks` is `null`: the plugin can't read this repo's CI. Use `poll.sh`.
+
+Use `poll.sh` too when you don't have the tools or `subscribe` fails, and for a
+commit that isn't the head of an open pull request, such as a merge commit on
+main. Don't run both for the same commit.
+
+## Poll
+
+`poll.sh` is a sibling of this file. It works out the forge from the git remote,
+confirms the commit is on the remote, and polls the commit's statuses (plus
+check-runs on GitHub) until everything finishes. It exits loudly on API errors
+and when no checks ever show up, so a broken check can't look like "still
+pending".
+
+### Usage
 
 ```bash
 <skill-dir>/poll.sh [-r REMOTE] [-t MAX_SECONDS] [-g GRACE_SECONDS] [-i INTERVAL] [REF]
