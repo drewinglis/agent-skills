@@ -31,7 +31,8 @@ pending), so the cost per tick does not grow with the number of requests.
    `8hr`). Default to `28800` seconds (8 hours).
 
 4. **Launch the poll script** — `poll.sh`, a sibling of this SKILL.md — with
-   the Bash tool and `run_in_background: true`:
+   the Bash tool. Always use `run_in_background: true`, however quickly you
+   expect it to finish:
 
    ```bash
    <path-to-this-skill-directory>/poll.sh <MAX_SECONDS> <ID> [<ID>...]
