@@ -294,7 +294,9 @@ The title matches the commit title verbatim.
 
 If the `mcp__ccd_pr__set_monitor` tool is available, subscribe this
 session to the new PR by calling it with `auto_fix: true` and the PR's
-`url`. If the tool isn't available, skip this.
+`url`. In Pi Roam, if you have the `drewinglis__pr_events__tools` tools,
+call `subscribe` with the PR's `url` instead, so that CI results and
+comments wake this session. If neither is available, skip this.
 
 ### 3e. Report results and offer to open
 
