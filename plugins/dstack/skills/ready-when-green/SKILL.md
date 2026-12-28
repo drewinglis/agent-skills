@@ -43,7 +43,7 @@ maximum wait elapses with checks still pending, leave it draft and report why.
    so; when in doubt, leave it off.
 
 5. **Launch the poll script** — `poll.sh`, a sibling of this SKILL.md — with
-   the Bash tool and `run_in_background: true`:
+   the Bash tool. Always use `run_in_background: true`:
 
    ```bash
    <path-to-this-skill-directory>/poll.sh <PR> <MAX_SECONDS> [KEEP_GOING]

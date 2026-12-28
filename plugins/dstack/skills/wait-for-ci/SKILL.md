@@ -25,9 +25,9 @@ broken check can't look like "still pending".
 | `-g` | `300` | Exit 3 if no check has appeared after this long. |
 | `-i` | `30` | Seconds between polls. |
 
-Run it from inside the repo. Use `run_in_background: true` for anything that
-may take more than a minute or two, then end the turn; the harness wakes you
-when it exits. Don't sleep or poll the task in the meantime.
+Run it from inside the repo. Always use `run_in_background: true`, then end
+the turn; the harness wakes you when it exits. Don't sleep or poll the task in
+the meantime.
 
 Exit codes:
 
