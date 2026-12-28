@@ -3,22 +3,24 @@
 # anything. Prints the plan for the user and writes a JSON plan file that
 # apply.sh executes once the user approves.
 #
-# Usage: plan.sh [--also-branch <name>]... [--session <id>] [<branch-or-worktree>]
+# Usage: plan.sh [--also-branch <name>]... [--session <id>] [--all-sessions]
+#                [<branch-or-worktree>]
 #
 #   <branch-or-worktree>  a branch name, a worktree directory basename, or an
 #                         absolute worktree path. Without it, the worktree
 #                         containing the CWD is the primary target, and the
 #                         session's sub-agent worktrees and the worktrees
-#                         recorded by the new-worktree skill, in any repo, are
-#                         swept too. From the parent repo with no arg, only the
-#                         sweeps run.
+#                         it recorded with the new-worktree skill, in any repo,
+#                         are swept too. From the parent repo with no arg, only
+#                         the sweeps run.
 #   --also-branch <name>  a branch the caller knows belongs to this session
 #                         (e.g. a rename the recycled reflog lost). It goes
 #                         through the same safety filters as the rest.
 #   --session <id>        the current session, required without a
 #                         <branch-or-worktree> unless $CLAUDE_CODE_SESSION_ID
-#                         is set. Recorded worktrees of any other session are
-#                         only swept if their PR has merged.
+#                         is set.
+#   --all-sessions        also sweep the worktrees other sessions recorded, if
+#                         their PR has merged.
 #
 # Exit codes: 0 plan written, 1 no target could be resolved,
 #             2 the primary worktree has uncommitted changes.
@@ -36,11 +38,13 @@ REGISTRY=${XDG_STATE_HOME:-$HOME/.local/state}/agent-worktrees
 
 ARG=""
 ALSO=()
+ALL_SESSIONS=0
 SESSION=${CLAUDE_CODE_SESSION_ID:-}
 while (( $# )); do
   case $1 in
     --also-branch) ALSO+=("$2"); shift 2 ;;
     --session) SESSION=$2; shift 2 ;;
+    --all-sessions) ALL_SESSIONS=1; shift ;;
     -*) echo "unknown option: $1" >&2; exit 1 ;;
     *) ARG=$1; shift ;;
   esac
@@ -253,7 +257,7 @@ build_target() {
       settings_note: $settings_note}')")
 }
 
-TARGETS=(); SKIPPED=(); NOTES=()
+TARGETS=(); SKIPPED=(); NOTES=(); OTHERS=0
 
 # --- Resolve the parent repo and the primary target ------------------------
 if [[ -n $ARG && $ARG == /* && -d $ARG ]]; then GITDIR=$ARG; else GITDIR=$PWD; fi
@@ -311,17 +315,19 @@ if [[ -z $ARG ]]; then
       [[ $path != "$WT" && -d $path ]] || continue
       px=$(repo_parent "$path") || continue
       owner=""; [[ $session == "$SESSION" ]] || owner="session $session"
+      if [[ -n $owner ]] && (( ! ALL_SESSIONS )); then OTHERS=$((OTHERS + 1)); continue; fi
       while IFS=$'\t' read -r rpath rl rb; do
         [[ $rpath == "$path" && $rpath != "$px" ]] || continue
         build_target recorded "$rpath" "$rb" "$px" "$rl" "$owner"
       done < <(worktree_records "$px")
     done < <(awk -F'\t' '{ last[$2] = $0; if (!($2 in at)) { at[$2] = ++n; path[n] = $2 } }
                          END { for (i = 1; i <= n; i++) print last[path[i]] }' "$REGISTRY")
+    (( OTHERS )) && NOTES+=("Not checked: $OTHERS worktree(s) recorded by other sessions. Pass --all-sessions to include them.")
   fi
 fi
 
 if (( ${#TARGETS[@]} == 0 && ${#SKIPPED[@]} == 0 )); then
-  abort 1 "No worktree specified, the current directory is the parent repo, and there are no sub-agent or recorded worktrees to sweep. Pass /cleanup <branch-or-worktree-name> to target a specific worktree."
+  abort 1 "No worktree specified, the current directory is the parent repo, and there are no sub-agent or recorded worktrees to sweep. Pass /cleanup <branch-or-worktree-name> to target a specific worktree." "${NOTES[@]}"
 fi
 
 # --- Write the plan and render it -------------------------------------------

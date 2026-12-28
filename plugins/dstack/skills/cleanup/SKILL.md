@@ -3,8 +3,8 @@ name: cleanup
 description: >-
   After a PR is merged, clean up the local worktree and every branch
   tied to the session (including auto-generated branches the rename
-  hook orphaned), plus the worktrees recorded by the new-worktree skill
-  in any repo, and propose merging worktree-local
+  hook orphaned), plus the worktrees this session recorded with
+  the new-worktree skill in any repo, and propose merging worktree-local
   .claude/settings.local.json changes back to the parent repo.
 ---
 
@@ -13,8 +13,9 @@ description: >-
 Tear down everything that was set up for a now-merged PR: the git
 worktree, every local branch tied to the session (the current branch
 plus any auto-generated branches the `rename-auto-branch` hook
-orphaned), sub-agent worktrees, worktrees recorded by the `new-worktree`
-skill, and worktree-local `.claude/settings.local.json` additions.
+orphaned), sub-agent worktrees, worktrees the session recorded with the
+`new-worktree` skill, and worktree-local
+`.claude/settings.local.json` additions.
 
 All resolution and teardown logic lives in two scripts next to this
 file. Run them; do not reimplement their steps with ad-hoc git
@@ -23,14 +24,15 @@ commands.
 ## Usage
 
 ```
-/cleanup [<branch-or-worktree>]
+/cleanup [--all-sessions] [<branch-or-worktree>]
 ```
 
 - **No arg** → the worktree containing the CWD is the primary target,
   and the session's sub-agent worktrees (`.claude/worktrees/agent-*`)
-  and the worktrees recorded by `new-worktree`, in any repo, are swept
-  too. Another session's recorded worktree is only swept if its PR has
-  merged. From the parent repo it runs sweep-only.
+  and the worktrees it recorded with `new-worktree`, in any repo, are
+  swept too. From the parent repo it runs sweep-only.
+- **`--all-sessions`** → the no-arg form, plus the worktrees other
+  sessions recorded, if their PR has merged.
 - **With arg** → a branch name (`drewinglis/focused-raman-2b7522`), a
   worktree basename (`focused-raman-2b7522`), or an absolute worktree
   path (works from any repo). Use this from a parent-repo session so
@@ -42,13 +44,17 @@ commands.
 1. **Plan** (read-only). Run, with the Bash tool:
 
    ```
-   <base-directory>/plan.sh [--session <id>] [<branch-or-worktree>]
+   <base-directory>/plan.sh [--session <id>] [--all-sessions] [<branch-or-worktree>]
    ```
 
    Without a `<branch-or-worktree>`, the plan needs your session's id to
    tell which worktrees are yours. Claude Code sets it for you; anywhere
    else, pass `--session`. Never make one up; if you don't know yours,
    ask.
+
+   Pass `--all-sessions` only when the user asks to clean up other
+   sessions' worktrees too. Don't offer it because the plan notes that
+   some exist.
 
    It prints the plan and the exact `apply.sh` command, and writes a
    plan JSON file. Exit 1 means no target could be resolved and exit 2
