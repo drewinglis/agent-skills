@@ -34,7 +34,7 @@ minutes, so a single matching sample doesn't mean the deploy has finished.
    each reports on its own.
 
 3. **Launch `poll.sh`** with the Bash tool, one call per environment. Always use
-   `run_in_background: true`, however quickly you expect it to finish:
+   `run_in_background: true`:
 
    ```bash
    <skill-dir>/poll.sh [-t MAX_SECONDS] [-i INTERVAL] ENVIRONMENT COMMIT

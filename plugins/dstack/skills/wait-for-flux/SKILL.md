@@ -32,9 +32,9 @@ hangs silently.
 | `-n` | none | A namespace whose Deployments, StatefulSets, DaemonSets and pods must be healthy. Repeat it for several. Pass the namespace of each app the change touched. |
 
 `kubectl` must reach the cluster: set `KUBECONFIG` first (in the home repo,
-`terraform/talos/kubeconfig`). Always run it with `run_in_background: true`,
-however quickly you expect it to finish, and end the turn. The harness wakes you
-when it exits, so don't sleep or poll the task in the meantime.
+`terraform/talos/kubeconfig`). Always run it with `run_in_background: true`
+and end the turn. The harness wakes you when it exits, so don't sleep or poll
+the task in the meantime.
 
 Exit codes:
 
