@@ -6,10 +6,27 @@ description: Wait for Flux to roll out a merged commit to a Kubernetes cluster a
 # wait-for-flux
 
 Don't write your own poll loop. Run `poll.sh`, a sibling of this file, from
-inside the repo Flux syncs from. It waits until every Git-sourced Flux
-Kustomization has applied the commit, then until every HelmRelease is Ready
-on its current spec, then until the workloads in the namespaces you name are
-fully rolled out.
+inside the repo Flux syncs from. It waits until Flux has applied the commit,
+then until HelmReleases are Ready on their current spec, then until the
+workloads in the namespaces you name are fully rolled out.
+
+**If the change touched one app, wait for that app, not the whole cluster.**
+Name the Flux Kustomization that applies it with `-k` and its namespace with
+`-n`:
+
+```bash
+<skill-dir>/poll.sh -k apps -n <app> <merge-sha>
+```
+
+Without `-k` it waits for every Kustomization and HelmRelease, so other changes
+can delay or fail the result. Use that only when the change affects the whole
+cluster, such as an upgrade of Flux or the CNI. To find the Kustomization, look
+for the one whose `spec.path` contains the changed files:
+
+```bash
+kubectl get kustomizations.kustomize.toolkit.fluxcd.io -A \
+  -o custom-columns=NAME:.metadata.name,PATH:.spec.path
+```
 
 The key check: a Kustomization counts as rolled out once it has applied the
 commit **or any descendant of it**. Flux often applies a later commit than the
@@ -20,7 +37,7 @@ hangs silently.
 ## Usage
 
 ```bash
-<skill-dir>/poll.sh [-r REMOTE] [-t MAX_SECONDS] [-i INTERVAL] [-n NAMESPACE]... [REF]
+<skill-dir>/poll.sh [-r REMOTE] [-t MAX_SECONDS] [-i INTERVAL] [-k KUSTOMIZATION]... [-n NAMESPACE]... [REF]
 ```
 
 | Flag | Default | Meaning |
@@ -29,6 +46,7 @@ hangs silently.
 | `-r` | `origin` | Remote to fetch, to resolve `REF` and the commits Flux reports. |
 | `-t` | `1200` | Give up after this many seconds. |
 | `-i` | `20` | Seconds between polls. |
+| `-k` | all | Wait only for this Flux Kustomization, by name. Repeat it for several. HelmReleases are then limited to those in, or targeting, the `-n` namespaces, or without `-n`, to those the Kustomization owns. |
 | `-n` | none | A namespace whose Deployments, StatefulSets, DaemonSets and pods must be healthy. Repeat it for several. Pass the namespace of each app the change touched. |
 
 `kubectl` must reach the cluster: set `KUBECONFIG` first (in the home repo,
@@ -38,8 +56,8 @@ the task in the meantime.
 
 Exit codes:
 
-- `0`: the commit is applied everywhere, and every HelmRelease and named
-  workload is healthy.
+- `0`: the commit is applied, and every HelmRelease and workload it checked is
+  healthy.
 - `1`: something failed. Either a Kustomization or HelmRelease is failing on
   the new revision, a named namespace doesn't exist after the apply, or a pod
   is in `CrashLoopBackOff`, `ImagePullBackOff`, `ErrImagePull` or a similar
@@ -59,12 +77,15 @@ failing or pending lines, don't summarize them away.
 - **`DependencyNotReady` and `Progressing` Kustomizations** are pending, not
   failed. After a merge, most Kustomizations go through `DependencyNotReady`
   while their dependencies reconcile one after another. That's the normal
-  rollout.
+  rollout. If a newer commit causes it after the Kustomization has applied
+  `REF`, it still counts as passed.
 - **A Kustomization failing on an older revision** is pending. It fails the
   rollout only once its last attempted revision includes `REF`.
 - **`CreateContainerConfigError`** is pending. A new app's pod shows it while
   External Secrets Operator is still writing its Secret.
-- **Workloads are checked only after every Kustomization has applied.**
+- **A Kustomization named with `-k` that doesn't exist** is pending, because the
+  commit may add it. If it stays that way, check the name.
+- **Workloads are checked only after the Kustomizations have applied.**
   Before that, a namespace still shows the old, healthy state.
 
 ## After it passes
