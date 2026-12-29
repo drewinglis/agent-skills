@@ -1,19 +1,22 @@
 #!/usr/bin/env bash
 # Wait for Flux to roll out a commit, then for the named namespaces' workloads
 # to become healthy.
-# Usage: poll.sh [-r REMOTE] [-t MAX_SECONDS] [-i INTERVAL] [-n NAMESPACE]... [REF]
-# Defaults: origin, 1200s max, 20s between polls, REMOTE's default branch.
+# Usage: poll.sh [-r REMOTE] [-t MAX_SECONDS] [-i INTERVAL]
+#                [-k KUSTOMIZATION]... [-n NAMESPACE]... [REF]
+# Defaults: origin, 1200s max, 20s between polls, every Kustomization, REMOTE's
+# default branch.
 # Exit codes: 0 = rolled out and healthy, 1 = a Kustomization, HelmRelease or
 # workload failed, 2 = deadline reached with the rollout unfinished, 4 = error
 # (bad remote or ref, cluster unreachable, three poll errors in a row).
 set -uo pipefail
 
-remote=origin max=1200 interval=20 namespaces=()
-while getopts r:t:i:n: opt; do
+remote=origin max=1200 interval=20 only=() namespaces=()
+while getopts r:t:i:k:n: opt; do
   case $opt in
     r) remote=$OPTARG ;;
     t) max=$OPTARG ;;
     i) interval=$OPTARG ;;
+    k) only+=("$OPTARG") ;;
     n) namespaces+=("$OPTARG") ;;
     *) exit 4 ;;
   esac
@@ -21,6 +24,7 @@ done
 shift $((OPTIND - 1))
 
 die() { echo "error: $*" >&2; exit 4; }
+json_array() { jq -cn '$ARGS.positional' --args "$@"; }
 
 git fetch --quiet "$remote" || die "git fetch $remote failed"
 ref=${1:-$remote/HEAD}
@@ -39,38 +43,56 @@ includes() {
 }
 
 # Prints a JSON array of {name, state: pass|fail|pending, detail} for every
-# Kustomization built from a Git source; others have no commit to compare.
+# Kustomization built from a Git source; others have no commit to compare. With
+# -k, only for those named, and one that doesn't exist is pending.
+#
+# A newer commit sends a Kustomization back to DependencyNotReady, but what it
+# last applied still includes $sha, so that counts as a pass.
 kustomizations() {
-  local ks rows=() line name ready reason applied attempted msg state
+  local ks rows=() line name ready reason applied attempted msg state transient
   ks=$(kubectl get kustomizations.kustomize.toolkit.fluxcd.io -A -o json) || return 1
   while IFS=$'\t' read -r name ready reason applied attempted msg; do
     applied=${applied##*:} attempted=${attempted##*:}
-    if [ "$ready" = True ] && [ -n "$applied" ] && includes "$applied"; then
+    transient=false
+    [[ $reason =~ ^(DependencyNotReady|Progressing|ProgressingWithRetry)$ ]] && transient=true
+    if { [ "$ready" = True ] || $transient; } && [ -n "$applied" ] && includes "$applied"; then
       state=pass
-    elif [ "$ready" = False ] && [ -n "$attempted" ] && includes "$attempted" &&
-      ! [[ $reason =~ ^(DependencyNotReady|Progressing|ProgressingWithRetry)$ ]]; then
+    elif [ "$ready" = False ] && ! $transient && [ -n "$attempted" ] && includes "$attempted"; then
       state=fail
     else
       state=pending
     fi
     rows+=("$(jq -cn --arg n "$name" --arg s "$state" --arg d "$reason: $msg" \
       '{name: $n, state: $s, detail: $d}')")
-  done < <(jq -r '.items[]
+  done < <(jq -r --argjson only "$(json_array "${only[@]}")" '.items[]
     | select(.spec.suspend != true)
+    | select(($only | length) == 0 or (.metadata.name | IN($only[])))
     | select((.status.lastAttemptedRevision // .status.lastAppliedRevision // "") | test("sha1:"))
     | (.status.conditions // [] | map(select(.type == "Ready")) | first // {}) as $r
     | ["ks/\(.metadata.namespace)/\(.metadata.name)", ($r.status // "Unknown"),
        ($r.reason // ""), (.status.lastAppliedRevision // ""),
        (.status.lastAttemptedRevision // ""), ($r.message // "" | gsub("[\t\n]"; " "))]
     | @tsv' <<<"$ks")
+  for name in "${only[@]}"; do
+    printf '%s\n' "${rows[@]}" | jq -es --arg n "$name" 'any(.name | endswith("/" + $n))' >/dev/null ||
+      rows+=("$(jq -cn --arg n "$name" \
+        '{name: "ks/\($n)", state: "pending", detail: "not found, suspended, or not built from Git"}')")
+  done
   printf '%s\n' "${rows[@]}" | jq -s .
 }
 
 # HelmReleases: Ready on their current spec. Meaningful only once the
-# Kustomizations have applied, since that is what changes the spec.
+# Kustomizations have applied, since that is what changes the spec. With -k,
+# only those in or targeting a named namespace, or without -n, those the named
+# Kustomizations own.
 helmreleases() {
-  kubectl get helmreleases.helm.toolkit.fluxcd.io -A -o json | jq '
+  kubectl get helmreleases.helm.toolkit.fluxcd.io -A -o json | jq \
+    --argjson only "$(json_array "${only[@]}")" --argjson ns "$(json_array "${namespaces[@]}")" '
     [ .items[] | select(.spec.suspend != true)
+      | select(($only | length) == 0
+          or (if ($ns | length) > 0
+              then [.metadata.namespace, .spec.targetNamespace] | any(IN($ns[]))
+              else .metadata.labels["kustomize.toolkit.fluxcd.io/name"] | IN($only[]) end))
       | (.status.conditions // [] | map(select(.type == "Ready")) | first // {}) as $r
       | {name: "hr/\(.metadata.namespace)/\(.metadata.name)",
          detail: "\($r.reason // ""): \($r.message // "")",
@@ -138,7 +160,7 @@ fetch() {
   echo "$rows"
 }
 
-echo "Waiting for Flux to roll out ${sha:0:10}${namespaces[*]:+ and workloads in ${namespaces[*]}}" \
+echo "Waiting for Flux to roll out ${sha:0:10}${only[*]:+ in ${only[*]}}${namespaces[*]:+ and workloads in ${namespaces[*]}}" \
   "(every ${interval}s, max ${max}s)."
 start=$(date +%s) errors=0 last="" checks="[]"
 report() { jq -r '.[] | select(.state != "pass") | "  \(.state)\t\(.name)\t\(.detail)"' <<<"$checks"; }
